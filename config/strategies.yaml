@@ -1,0 +1,76 @@
+# 股票分析与选股系统 - 策略配置
+
+# 策略一：涨停回调整理选股
+limit_up_consolidation:
+  name: "涨停回调整整选股"
+  description: "筛选涨停后缩量回调的股票，捕捉主升浪前的洗盘机会"
+  enabled: true
+  params:
+    lookback_days: 3               # 涨停日距今T-N日
+    limit_up_pct: 9.8              # 涨停判定阈值（%）
+    consolidate_amplitude: 5.0     # 整理期最大振幅（%）
+    volume_shrink_ratio: 0.5       # 整理期量相对涨停日的萎缩比例
+    turnover_max_ratio: 0.5        # 整理期换手率相对涨停日的最大比例
+    min_consolidate_days: 2        # 最少整理天数
+    max_consolidate_days: 10       # 最多整理天数
+
+# 策略二：底部放量突破
+bottom_breakout:
+  name: "底部放量突破选股"
+  description: "筛选低位放量突破均线的股票，捕捉底部反转机会"
+  enabled: true
+  params:
+    position_window: 120           # 判断低位的时间窗口（交易日）
+    position_threshold: 1.1        # 低位阈值：当前价 < 最低价 * 此值
+    volume_ratio: 2.0              # 放量倍数：5日均量 > 前20日均量 * 此值
+    breakout_ma: 20                # 突破的均线周期
+    macd_condition: "golden_cross_or_near"  # MACD条件: golden_cross / near / golden_cross_or_near
+
+# 策略三：连续缩量回调
+vol_shrink_pullback:
+  name: "连续缩量回调选股"
+  description: "筛选大涨后缩量回调的股票，捕捉回调到位的买入机会"
+  enabled: true
+  params:
+    surge_window: 20               # 寻找大涨阳线的窗口（交易日）
+    surge_min_pct: 5.0             # 大涨最小涨幅（%）
+    min_shrink_days: 3             # 最少连续缩量天数
+    max_pullback_ratio: 0.5        # 最大回调比例（回调不超过阳线涨幅的此比例）
+    turnover_decreasing: true      # 要求换手率递减
+
+# 阶段判定权重配置
+phase_detection:
+  # 各阶段特征权重，总和为100
+  accumulation:                    # 吸筹阶段
+    low_range: 15                  # 低位横盘
+    volume_gentle: 12              # 成交量温和放大
+    obv_rise: 13                   # OBV上升
+    turnover_moderate: 10          # 换手率适中
+    chip_concentrate: 15           # 筹码集中
+    macd_bottom_divergence: 20     # MACD底背离后金叉
+    ma_neutral: 15                 # 均线走平
+
+  markup:                          # 拉升阶段
+    ma_bullish: 20                 # 均线多头排列
+    volume_steady: 15              # 量稳步放大
+    macd_above_zero: 15            # MACD零轴上
+    turnover_active: 12            # 换手活跃不极端
+    chip_rise: 13                  # 筹码峰上移
+    price_strength: 15             # 价格强势
+    momentum: 10                   # 动量向上
+
+  shakeout:                        # 洗盘阶段
+    volume_shrink: 20              # 缩量回调
+    turnover_drop: 18              # 换手骤降
+    macd_no_death: 17              # MACD未死叉或快速金叉
+    obv_stable: 15                 # OBV未明显降
+    chip_stable: 15                # 筹码集中稳定
+    price_support: 15              # 价格有支撑
+
+  distribution:                    # 出货阶段
+    high_volume_stagnant: 20       # 高位放量滞涨
+    turnover_extreme: 15           # 换手异常大
+    macd_top_divergence: 20        # MACD顶背离
+    obv_divergence: 15             # OBV与价格背离
+    chip_disperse: 15              # 筹码分散
+    large_order_outflow: 15        # 大单净流出

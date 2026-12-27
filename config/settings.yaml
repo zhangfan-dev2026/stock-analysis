@@ -1,0 +1,38 @@
+# 股票分析与选股系统 - 全局配置
+
+# 数据源配置
+data_source: akshare  # 主数据源：akshare，备选：baostock
+cache_dir: ./data/cache
+report_dir: ./data/reports
+
+# 分析参数配置
+analysis:
+  macd_params: [12, 26, 9]        # MACD 快线、慢线、信号线参数
+  divergence_window: 60            # 背离检测窗口（交易日）
+  phase_confidence_threshold: 60   # 阶段判定置信度阈值
+  local_extrema_window: 5          # 局部极值检测窗口
+
+# 选股器配置
+screener:
+  exclude_st: true                 # 排除 ST / *ST 股票
+  exclude_new_stock_days: 60       # 排除上市不足N天的次新股
+  default_market: all              # all / sh / sz / cyb / kcb
+
+# 数据更新配置
+update:
+  auto_update: true                # 是否自动更新数据
+  update_time: "15:30"             # 每日自动更新时间
+  retry_times: 3                   # 网络请求重试次数
+  retry_delay: 2                   # 重试间隔（秒）
+  timeout: 30                      # 请求超时时间（秒）
+
+# 通知配置（暂未启用）
+notification:
+  enabled: false
+  method: email  # email / wechat / serverchan
+
+# 日志配置
+logging:
+  level: INFO                      # DEBUG / INFO / WARNING / ERROR
+  log_file: ./data/logs/app.log
+  console_output: true
