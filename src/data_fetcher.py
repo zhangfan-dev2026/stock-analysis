@@ -123,8 +123,13 @@ def _ak_daily(stock_code: str, start_date: str = "19700101", end_date: str = "")
     if not end_date:
         end_date = datetime.now().strftime("%Y%m%d")
 
-    # akshare 接口：东方财富源，不复权
-    df = ak.stock_zh_a_hist(
+    # akshare 1.20.46 起将 stock_zh_a_hist 更名为 stock_zh_a_hist_em，
+    # 这里兼容新旧两个版本，参数与返回列一致
+    hist_func = getattr(ak, "stock_zh_a_hist_em", None) or getattr(ak, "stock_zh_a_hist", None)
+    if hist_func is None:
+        raise RuntimeError("当前 AKShare 版本未提供 A 股日线行情接口")
+
+    df = hist_func(
         symbol=stock_code,
         period="daily",
         start_date=start_date,
