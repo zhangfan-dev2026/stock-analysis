@@ -107,7 +107,7 @@ def screen_limit_up_consolidation(params: dict = None) -> List[dict]:
     涨停回调整整选股策略。
 
     条件：
-    - T-N日涨停（涨幅>=9.8%）
+    - T-N日涨停（涨幅>=9.9%）
     - T-N+1至T-1整理：振幅<阈值、量逐日萎缩、换手率<涨停日50%
     - T日未突破整理区间
     - 排除ST、*ST、次新
@@ -127,7 +127,7 @@ def screen_limit_up_consolidation(params: dict = None) -> List[dict]:
         default_params.update(params)
 
     lookback = default_params.get("lookback_days", 3)
-    limit_pct = default_params.get("limit_up_pct", 9.8)
+    limit_pct = default_params.get("limit_up_pct", 9.9)
     max_amp = default_params.get("consolidate_amplitude", 5.0)
     vol_shrink = default_params.get("volume_shrink_ratio", 0.5)
     max_turnover_ratio = default_params.get("turnover_max_ratio", 0.5)

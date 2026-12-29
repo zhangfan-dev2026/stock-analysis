@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 def _make_limit_up_df() -> pd.DataFrame:
     """模拟涨停后回调的数据"""
     np.random.seed(42)
-    n = 20
+    n = 21
     dates = pd.date_range("2024-06-01", periods=n, freq="B")
 
     # 第17天涨停，之后缩量回调
@@ -26,6 +26,7 @@ def _make_limit_up_df() -> pd.DataFrame:
 
     close = np.array(base_prices)
     volume = np.array([500000] * 17 + [2000000] + [300000, 250000, 200000], dtype=float)
+    prev_close = np.concatenate([[close[0]], close[:-1]])
 
     df = pd.DataFrame({
         "date": [d.strftime("%Y-%m-%d") for d in dates[:n]],
@@ -36,7 +37,7 @@ def _make_limit_up_df() -> pd.DataFrame:
         "volume": volume,
         "turnover": volume * close,
         "turnover_rate": [5.0] * 17 + [15.0, 8.0, 6.0, 5.0],
-        "pct_change": np.diff(close, prepend=close[0]) / np.maximum(close[:-1], 0.01) * 100,
+        "pct_change": np.diff(close, prepend=close[0]) / np.maximum(prev_close, 0.01) * 100,
         "amplitude": [2.0] * 17 + [5.0, 3.0, 2.5, 2.0],
     })
 

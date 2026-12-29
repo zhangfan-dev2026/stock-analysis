@@ -750,7 +750,7 @@ def page_screening():
             "suit": "适合捕捉主升浪前的洗盘机会",
             "detail": """
             **筛选条件：**
-            1. 3 天前（可调整）出现涨停（涨幅 ≥ 9.8%）
+            1. 3 天前（可调整）出现涨停（涨幅 ≥ 9.9%）
             2. 涨停后连续 2 天以上横盘整理，振幅 < 5%
             3. 整理期间成交量逐日萎缩
             4. 换手率低于涨停日的一半
@@ -821,81 +821,125 @@ def page_screening():
         label_visibility="collapsed",
     )
 
+    # 扫描结果存入 session_state，切换下拉框时不会丢失
     if st.button("🔍 开始扫描全市场", type="primary", use_container_width=True):
         with st.spinner("🔍 正在扫描全市场股票，这可能需要 1-2 分钟，请耐心等待..."):
             try:
-                results = run_strategy(strategy_display)
+                st.session_state["screening_results"] = run_strategy(strategy_display)
+                st.session_state["screening_strategy"] = strategy_display
             except Exception as e:
                 st.error(f"❌ 扫描出错：{e}")
                 st.info("💡 可能是网络问题，请稍后再试。")
                 return
 
+    results = st.session_state.get("screening_results")
+    if results is None:
+        return
+
+    st.markdown("")
+    if not results:
+        st.warning("😅 今天没有找到符合条件的股票。\n\n💡 这说明今天市场没有满足这个策略条件的标的，可以换个策略试试，或者过几天再看。")
+        return
+
+    # ── 扫描结果 ──
+    st.success(f"🎉 找到 **{len(results)}** 只符合条件的股票！")
+    st.markdown("")
+
+    # 结果表格
+    df_results = pd.DataFrame(results)
+
+    # 尝试美化显示
+    display_cols = []
+    for col in df_results.columns:
+        if col in ["code", "name", "close", "score", "pct_change", "turnover",
+                   "volume_ratio", "limit_up_date", "consolidate_days",
+                   "vol_shrink_ratio", "pullback_days", "pullback_ratio"]:
+            display_cols.append(col)
+
+    if display_cols:
+        st.dataframe(
+            df_results[display_cols] if display_cols else df_results,
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.dataframe(df_results, use_container_width=True, hide_index=True)
+
+    # ── 点击股票查看日线图 ──
+    st.markdown("")
+    st.markdown("### 📈 查看选中股票的日线图")
+    st.caption("从下拉框选择一只筛选出来的股票，即可查看最近 60 个交易日的 K线 + 均线 + 成交量 + MACD")
+
+    options = []
+    code_to_name = {}
+    for _, r in df_results.iterrows():
+        code = str(r["code"]).zfill(6)
+        name = str(r.get("name", "") or "")
+        code_to_name[code] = name
+        options.append(f"{code} {name}".strip())
+
+    selected_label = st.selectbox(
+        "选择股票查看日线图",
+        options=options,
+        key="screening_chart_stock",
+        help="筛选结果中的股票，选中后自动绘制日线图",
+    )
+
+    if selected_label:
+        selected_code = selected_label.split()[0].zfill(6)
+        selected_name = code_to_name.get(selected_code, "")
+        with st.spinner(f"正在加载 {selected_code} 日线数据..."):
+            try:
+                df_chart = fetch_stock_daily(selected_code, use_cache=True)
+                if df_chart is None or df_chart.empty:
+                    st.warning(f"⚠️ 没有获取到 {selected_code} 的日线数据，请稍后重试。")
+                else:
+                    df_chart = calc_all_indicators(df_chart.tail(60).reset_index(drop=True))
+                    st.plotly_chart(
+                        create_kline_chart(df_chart, f"{selected_code} {selected_name} 日线图（近 60 个交易日）"),
+                        use_container_width=True,
+                    )
+            except Exception as e:
+                st.error(f"❌ 加载 {selected_code} 日线数据失败：{e}")
+
+    st.markdown("---")
+
+    # 评分分布图
+    if "score" in df_results.columns and len(df_results) > 0:
         st.markdown("")
-        if not results:
-            st.warning("😅 今天没有找到符合条件的股票。\n\n💡 这说明今天市场没有满足这个策略条件的标的，可以换个策略试试，或者过几天再看。")
-            return
+        st.markdown("### 📊 评分一览")
 
-        # ── 扫描结果 ──
-        st.success(f"🎉 找到 **{len(results)}** 只符合条件的股票！")
-        st.markdown("")
+        sorted_results = df_results.sort_values("score", ascending=True)
+        fig = go.Figure(data=[go.Bar(
+            x=sorted_results["score"],
+            y=sorted_results.get("name", sorted_results.get("code", sorted_results.index)),
+            orientation="h",
+            marker_color=["#ef5350" if s >= 70 else "#FFA07A" if s >= 50 else "#95E1D3"
+                          for s in sorted_results["score"]],
+            text=[f"{s:.0f}分" for s in sorted_results["score"]],
+            textposition="outside",
+        )])
+        fig.update_layout(
+            title="选股评分排名（分数越高越好）",
+            xaxis_title="综合评分",
+            template="plotly_dark",
+            height=max(300, len(sorted_results) * 40),
+            margin=dict(l=120, r=60, t=50, b=30),
+        )
+        st.plotly_chart(fig, use_container_width=True)
 
-        # 结果表格
-        df_results = pd.DataFrame(results)
+    # 风险提示
+    st.markdown("---")
+    st.warning("""
+    ⚠️ **重要提醒**
+    - 选出来的股票只是**技术面符合策略条件**，不代表一定会上涨
+    - 建议结合个股基本面（业绩、行业）、市场整体环境综合判断
+    - **不构成投资建议**，投资有风险，入市需谨慎
+    """)
 
-        # 尝试美化显示
-        display_cols = []
-        col_rename = {}
-        for col in df_results.columns:
-            if col in ["code", "name", "close", "score", "pct_change", "turnover",
-                       "volume_ratio", "limit_up_date", "consolidate_days",
-                       "vol_shrink_ratio", "pullback_days", "pullback_ratio"]:
-                display_cols.append(col)
-
-        if display_cols:
-            st.dataframe(
-                df_results[display_cols] if display_cols else df_results,
-                use_container_width=True,
-                hide_index=True,
-            )
-        else:
-            st.dataframe(df_results, use_container_width=True, hide_index=True)
-
-        # 评分分布图
-        if "score" in df_results.columns and len(df_results) > 0:
-            st.markdown("")
-            st.markdown("### 📊 评分一览")
-
-            sorted_results = df_results.sort_values("score", ascending=True)
-            fig = go.Figure(data=[go.Bar(
-                x=sorted_results["score"],
-                y=sorted_results.get("name", sorted_results.get("code", sorted_results.index)),
-                orientation="h",
-                marker_color=["#ef5350" if s >= 70 else "#FFA07A" if s >= 50 else "#95E1D3"
-                              for s in sorted_results["score"]],
-                text=[f"{s:.0f}分" for s in sorted_results["score"]],
-                textposition="outside",
-            )])
-            fig.update_layout(
-                title="选股评分排名（分数越高越好）",
-                xaxis_title="综合评分",
-                template="plotly_dark",
-                height=max(300, len(sorted_results) * 40),
-                margin=dict(l=120, r=60, t=50, b=30),
-            )
-            st.plotly_chart(fig, use_container_width=True)
-
-        # 风险提示
-        st.markdown("---")
-        st.warning("""
-        ⚠️ **重要提醒**
-        - 选出来的股票只是**技术面符合策略条件**，不代表一定会上涨
-        - 建议结合个股基本面（业绩、行业）、市场整体环境综合判断
-        - **不构成投资建议**，投资有风险，入市需谨慎
-        """)
-
-        # 可以对选中的股票进一步诊断
-        st.markdown("### 💡 下一步：对感兴趣的股票做详细诊断")
-        st.markdown("从上面的结果中选一个代码，到「🔍 个股诊断」页面做深入分析。")
+    # 可以对选中的股票进一步诊断
+    st.markdown("### 💡 下一步：对感兴趣的股票做详细诊断")
+    st.markdown("可在上方下拉框直接查看日线图，或到「🔍 个股诊断」页面做深入分析。")
 
 
 # ──────────────────────────────────────────────

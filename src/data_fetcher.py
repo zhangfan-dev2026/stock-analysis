@@ -267,22 +267,19 @@ def fetch_stock_daily(stock_code: str, start_date: str = "", end_date: str = "",
     start_clean = start_date.replace("-", "") if start_date else "19700101"
     end_clean = end_date.replace("-", "") if end_date else datetime.now().strftime("%Y%m%d")
 
-    if use_cache:
-        cached = load_cache(code)
-        if cached is not None and not cached.empty:
-            cache_last = cached["date"].max()
-            # 如果缓存已经包含最新数据，直接返回
-            if cache_last >= pd.Timestamp(end_clean).strftime("%Y-%m-%d"):
-                logger.info(f"{code} 缓存已是最新")
-                # 按日期过滤
-                if start_date:
-                    start_fmt = pd.Timestamp(start_clean).strftime("%Y-%m-%d")
-                    cached = cached[cached["date"] >= start_fmt]
-                return cached.reset_index(drop=True)
-            else:
-                # 增量更新：从缓存最后一天后一天开始
-                next_day = (pd.Timestamp(cache_last) + timedelta(days=1)).strftime("%Y%m%d")
-                logger.info(f"{code} 增量更新: {next_day} -> {end_clean}")
+    cached = load_cache(code) if use_cache else None
+
+    if cached is not None and not cached.empty:
+        cache_last = cached["date"].max()
+        # 如果缓存已经包含最新数据，直接返回
+        if cache_last >= pd.Timestamp(end_clean).strftime("%Y-%m-%d"):
+            logger.info(f"{code} 缓存已是最新")
+            return _filter_by_start(cached, start_date)
+        else:
+            # 增量更新：从缓存最后一天后一天开始
+            next_day = (pd.Timestamp(cache_last) + timedelta(days=1)).strftime("%Y%m%d")
+            logger.info(f"{code} 增量更新: {next_day} -> {end_clean}")
+            try:
                 new_data = _ak_daily(code, start_date=next_day, end_date=end_clean)
                 if not new_data.empty:
                     df = pd.concat([cached, new_data], ignore_index=True)
@@ -290,23 +287,52 @@ def fetch_stock_daily(stock_code: str, start_date: str = "", end_date: str = "",
                     save_cache(code, df)
                     return df
                 return cached
+            except Exception as e:
+                logger.warning(f"{code} 在线更新失败，降级使用本地缓存（截至 {cache_last}）：{e}")
+                return _filter_by_start(cached, start_date)
 
     # 不使用缓存或缓存为空，全量获取
     logger.info(f"{code} 全量获取: {start_clean} -> {end_clean}")
-    df = _ak_daily(code, start_date=start_clean, end_date=end_clean)
+    try:
+        df = _ak_daily(code, start_date=start_clean, end_date=end_clean)
+    except Exception as e:
+        raise RuntimeError(
+            f"获取 {code} 行情数据失败（AKShare / 东方财富接口）：{e}。"
+            "请检查网络连接，或稍后重试；若本地已有缓存会自动降级使用。"
+        ) from e
     if not df.empty:
         save_cache(code, df)
     return df
 
 
+def _filter_by_start(df: pd.DataFrame, start_date: str) -> pd.DataFrame:
+    """按起始日期过滤缓存数据"""
+    if start_date and "date" in df.columns:
+        start_fmt = pd.Timestamp(start_date.replace("-", "")).strftime("%Y-%m-%d")
+        df = df[df["date"] >= start_fmt]
+    return df.reset_index(drop=True)
+
+
 def fetch_all_stock_list() -> pd.DataFrame:
     """获取全A股实时行情列表"""
-    return _ak_stock_list()
+    try:
+        return _ak_stock_list()
+    except Exception as e:
+        raise RuntimeError(
+            f"获取全市场股票列表失败（AKShare / 东方财富接口）：{e}。"
+            "请检查网络连接或稍后重试，选股功能需要实时行情列表。"
+        ) from e
 
 
 def fetch_limit_up_stocks(date: str = "") -> pd.DataFrame:
     """获取指定日期的涨停股票列表"""
-    return _ak_limit_up_stocks(date)
+    try:
+        return _ak_limit_up_stocks(date)
+    except Exception as e:
+        raise RuntimeError(
+            f"获取涨停股票列表失败（AKShare / 东方财富接口）：{e}。"
+            "请检查网络连接或稍后重试。"
+        ) from e
 
 
 def batch_update(stock_codes: Optional[List[str]] = None) -> Dict[str, bool]:

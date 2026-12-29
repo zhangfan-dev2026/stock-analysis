@@ -7,7 +7,7 @@ limit_up_consolidation:
   enabled: true
   params:
     lookback_days: 3               # 涨停日距今T-N日
-    limit_up_pct: 9.8              # 涨停判定阈值（%）
+    limit_up_pct: 9.9              # 涨停判定阈值（%，统一口径）
     consolidate_amplitude: 5.0     # 整理期最大振幅（%）
     volume_shrink_ratio: 0.5       # 整理期量相对涨停日的萎缩比例
     turnover_max_ratio: 0.5        # 整理期换手率相对涨停日的最大比例
